@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Волновая кривая вершин Γ(x)</title>
+<script src="https://plot.ly"></script>
+<script src="https://jsdelivr.net" async></script>
+<style>
+body{font-family:sans-serif;background:#fff;color:#222;max-width:1000px;margin:0 auto;padding:15px}
+h2{text-align:center;margin:0 0 12px}
+.controls{background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px;padding:12px 16px;margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:center}
+.slider-group{display:flex;flex-direction:column}
+.slider-group label{font-size:13px;font-weight:600;margin-bottom:4px}
+input[type="range"]{width:100%;cursor:pointer}
+button{background:#0d6efd;color:#fff;border:0;padding:8px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;height:36px;align-self:end}
+button:hover{background:#0b5ed7}
+.error-panel{background:#fff3cd;border:1px solid #ffecb5;color:#664d03;padding:8px 14px;border-radius:6px;margin-bottom:12px;font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.formulas{background:#f8f9fa;border-left:4px solid #1f77b4;padding:10px 16px;margin-top:12px;border-radius:4px;font-size:14px;overflow-x:auto}
+#plot{width:100%;height:500px}
+</style>
+</head>
+<body>
+<h2>Интерактивная деформация волны вершин \(\Gamma(x)\) при \(x < 0\)</h2>
+<div class="controls">
+<div class="slider-group"><label>Частота (\(k_{\text{freq}}\)): <span id="val-freq">1.000</span></label><input type="range" id="s-freq" min="0.80" max="1.20" step="0.005" value="1.0"></div>
+<div class="slider-group"><label>Амплитуда (\(k_{\text{amp}}\)): <span id="val-amp">1.00</span></label><input type="range" id="s-amp" min="0.50" max="1.50" step="0.01" value="1.0"></div>
+<div class="slider-group"><label>Фаза (\(k_{\text{phase}}\)): <span id="val-phase">1.00</span></label><input type="range" id="s-phase" min="0.00" max="2.00" step="0.02" value="1.0"></div>
+<button id="btn-reset">Сбросить к 1.0</button>
+</div>
+<div class="error-panel">
+<span><strong>Макс. ошибка (первые 5 вершин):</strong> <span id="max-err">0.00%</span></span>
+<span><strong>Ошибка на 5-й вершине (\(x_5 \approx -4.65\)):</strong> <span id="v5-err">0.00%</span></span>
+</div>
+<div id="plot"></div>
+<div class="formulas">
+<strong>Уравнения кривых и разложение дигамма-функции:</strong>
+\[ A(x) = \frac{\sqrt{\pi^2 + \psi^2(1-x)}}{\Gamma(1-x)} \]
+<div id="dynamic-eq">\[ y(x) = 1.00\,A(x)\cos\!\left(1.000\pi x - 1.00\operatorname{arctg}\frac{\pi}{\psi(1-x)}\right) \]</div>
+\[ \psi(1-x) = \frac{\Gamma'(1-x)}{\Gamma(1-x)} = -\gamma + \sum_{k=0}^{\infty}\left(\frac{1}{k+1} - \frac{1}{1-x+k}\right) \approx \ln(1-x) - \frac{1}{2(1-x)} - \frac{1}{12(1-x)^2} \]
+</div>
+<script>
+function gamma(z){
+if(z<0)return Math.PI/(Math.sin(Math.PI*z)*gamma(1-z));
+const p=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+z-=1;let x=p[0];
+for(let i=1;i<9;i++)x+=p[i]/(z+i);
+const t=z+7.5;
+return Math.sqrt(2*Math.PI)*Math.pow(t,z+0.5)*Math.exp(-t)*x;
+}
+function digamma(z){
+let r=0;while(z<7){r-=1/z;z+=1;}
+z-=0.5;const iz2=1/(z*z);
+return r+Math.log(z)+iz2*(1/24-iz2*(7/960-iz2*(31/8064-iz2*(127/30720))));
+}
+function envAmp(x){const psi=digamma(1-x);return Math.sqrt(Math.PI*Math.PI+psi*psi)/gamma(1-x);}
+function yDef(x,kf,ka,kp){const psi=digamma(1-x);return ka*envAmp(x)*Math.cos(kf*Math.PI*x-kp*Math.atan2(Math.PI,psi));}
+const exactX=[-0.504083,-1.573498,-2.610721,-3.635293,-4.653238];
+const exactY=[-3.544644,2.302407,-0.888136,0.245128,-0.052780];
+const xW=[],yRef=[],yEnv=[];
+for(let x=-5.5;x<=-0.05;x+=0.005){xW.push(x);yRef.push(yDef(x,1,1,1));yEnv.push(envAmp(x));}
+const branches=[];
+for(let n=1;n<=5;n++){
+const xb=[],yb=[];
+for(let x=-n+0.015;x<=-n+1-0.015;x+=0.005){xb.push(x);yb.push(gamma(x));}
+branches.push({x:xb,y:yb,mode:'lines',name:'Γ(x)',showlegend:n===1,legendgroup:'g',line:{color:'dimgray',width:1.3,dash:'dash'},opacity:0.45});
+}
+const vTrace={x:exactX,y:exactY,mode:'markers',name:'Точные вершины Γ(x)',marker:{color:'#d62728',size:8}};
+const rTrace={x:xW,y:yRef,mode:'lines',name:'Эталон y_exact(x)',line:{color:'lightgray',width:2}};
+function getTraces(kf,ka,kp){
+return [...branches,rTrace,
+{x:xW,y:yEnv.map(v=>ka*v),mode:'lines',name:'Огибающая ±k_amp·A(x)',legendgroup:'e',line:{color:'#2ca02c',width:1.5,dash:'dashdot'}},
+{x:xW,y:yEnv.map(v=>-ka*v),mode:'lines',showlegend:false,legendgroup:'e',line:{color:'#2ca02c',width:1.5,dash:'dashdot'}},
+{x:xW,y:xW.map(x=>yDef(x,kf,ka,kp)),mode:'lines',name:'Деформированная волна',line:{color:'#1f77b4',width:2.5}},vTrace];
+}
+const layout={plot_bgcolor:'#fff',paper_bgcolor:'#fff',xaxis:{title:'x',range:[-5.5,0.2],zeroline:true,gridcolor:'#e9ecef'},yaxis:{title:'y',range:[-5,5],zeroline:true,gridcolor:'#e9ecef'},legend:{x:0.02,y:0.98,bgcolor:'rgba(255,255,255,0.9)',bordercolor:'lightgray',borderwidth:1},margin:{t:15,r:15,b:40,l:45}};
+Plotly.newPlot('plot',getTraces(1,1,1),layout,{responsive:true});
+const sF=document.getElementById('s-freq'),sA=document.getElementById('s-amp'),sP=document.getElementById('s-phase');
+function update(){
+const kf=+sF.value,ka=+sA.value,kp=+sP.value;
+document.getElementById('val-freq').textContent=kf.toFixed(3);
+document.getElementById('val-amp').textContent=ka.toFixed(2);
+document.getElementById('val-phase').textContent=kp.toFixed(2);
+Plotly.react('plot',getTraces(kf,ka,kp),layout);
+let maxE=0,v5E=0;
+for(let i=0;i<5;i++){
+const e=Math.abs((yDef(exactX[i],kf,ka,kp)-exactY[i])/exactY[i])*100;
+if(e>maxE)maxE=e;if(i===4)v5E=e;
+}
+document.getElementById('max-err').textContent=maxE.toFixed(2)+'%';
+document.getElementById('v5-err').textContent=v5E.toFixed(2)+'%';
+const eq=document.getElementById('dynamic-eq');
+eq.innerHTML=`\\[ y(x) = ${ka.toFixed(2)}\\,A(x)\\cos\\!\\left(${kf.toFixed(3)}\\pi x - ${kp.toFixed(2)}\\operatorname{arctg}\\frac{\\pi}{\\psi(1-x)}\\right) \\]`;
+if(window.MathJax)MathJax.typesetPromise([eq]);
+}
+[sF,sA,sP].forEach(el=>el.addEventListener('input',update));
+document.getElementById('btn-reset').addEventListener('click',()=>{sF.value=1;sA.value=1;sP.value=1;update();});
+</script>
+</body>
+</html>
