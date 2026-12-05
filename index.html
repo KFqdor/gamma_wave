@@ -2,99 +2,134 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Волновая кривая вершин Γ(x)</title>
-<script src="https://plot.ly"></script>
-<script src="https://jsdelivr.net" async></script>
+<title>График вершин Γ(x)</title>
 <style>
-body{font-family:sans-serif;background:#fff;color:#222;max-width:1000px;margin:0 auto;padding:15px}
-h2{text-align:center;margin:0 0 12px}
-.controls{background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px;padding:12px 16px;margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:center}
-.slider-group{display:flex;flex-direction:column}
-.slider-group label{font-size:13px;font-weight:600;margin-bottom:4px}
-input[type="range"]{width:100%;cursor:pointer}
-button{background:#0d6efd;color:#fff;border:0;padding:8px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;height:36px;align-self:end}
+body{font-family:sans-serif;background:#fff;color:#222;max-width:960px;margin:15px auto;padding:0 15px}
+.panel{background:#f8f9fa;border:1px solid #d0d7de;border-radius:8px;padding:12px 16px;margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:center}
+label{font-size:13px;font-weight:600;display:block;margin-bottom:4px}
+input[type=range]{width:100%;cursor:pointer}
+button{background:#0d6efd;color:#fff;border:0;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;height:36px;align-self:end}
 button:hover{background:#0b5ed7}
-.error-panel{background:#fff3cd;border:1px solid #ffecb5;color:#664d03;padding:8px 14px;border-radius:6px;margin-bottom:12px;font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-.formulas{background:#f8f9fa;border-left:4px solid #1f77b4;padding:10px 16px;margin-top:12px;border-radius:4px;font-size:14px;overflow-x:auto}
-#plot{width:100%;height:500px}
+canvas{width:100%;height:auto;border:1px solid #d0d7de;border-radius:6px;display:block;background:#fff}
 </style>
 </head>
 <body>
-<h2>Интерактивная деформация волны вершин \(\Gamma(x)\) при \(x < 0\)</h2>
-<div class="controls">
-<div class="slider-group"><label>Частота (\(k_{\text{freq}}\)): <span id="val-freq">1.000</span></label><input type="range" id="s-freq" min="0.80" max="1.20" step="0.005" value="1.0"></div>
-<div class="slider-group"><label>Амплитуда (\(k_{\text{amp}}\)): <span id="val-amp">1.00</span></label><input type="range" id="s-amp" min="0.50" max="1.50" step="0.01" value="1.0"></div>
-<div class="slider-group"><label>Фаза (\(k_{\text{phase}}\)): <span id="val-phase">1.00</span></label><input type="range" id="s-phase" min="0.00" max="2.00" step="0.02" value="1.0"></div>
-<button id="btn-reset">Сбросить к 1.0</button>
+<div class="panel">
+<div><label>Частота (k_freq): <span id="vf">1.000</span></label><input type="range" id="sf" min="0.80" max="1.20" step="0.005" value="1"></div>
+<div><label>Амплитуда (k_amp): <span id="va">1.00</span></label><input type="range" id="sa" min="0.50" max="1.50" step="0.01" value="1"></div>
+<div><label>Фаза (k_phase): <span id="vp">1.00</span></label><input type="range" id="sp" min="0.00" max="2.00" step="0.02" value="1"></div>
+<button id="rst">Сбросить к 1.0</button>
 </div>
-<div class="error-panel">
-<span><strong>Макс. ошибка (первые 5 вершин):</strong> <span id="max-err">0.00%</span></span>
-<span><strong>Ошибка на 5-й вершине (\(x_5 \approx -4.65\)):</strong> <span id="v5-err">0.00%</span></span>
-</div>
-<div id="plot"></div>
-<div class="formulas">
-<strong>Уравнения кривых и разложение дигамма-функции:</strong>
-\[ A(x) = \frac{\sqrt{\pi^2 + \psi^2(1-x)}}{\Gamma(1-x)} \]
-<div id="dynamic-eq">\[ y(x) = 1.00\,A(x)\cos\!\left(1.000\pi x - 1.00\operatorname{arctg}\frac{\pi}{\psi(1-x)}\right) \]</div>
-\[ \psi(1-x) = \frac{\Gamma'(1-x)}{\Gamma(1-x)} = -\gamma + \sum_{k=0}^{\infty}\left(\frac{1}{k+1} - \frac{1}{1-x+k}\right) \approx \ln(1-x) - \frac{1}{2(1-x)} - \frac{1}{12(1-x)^2} \]
-</div>
+<canvas id="cv" width="960" height="560"></canvas>
 <script>
 function gamma(z){
 if(z<0)return Math.PI/(Math.sin(Math.PI*z)*gamma(1-z));
 const p=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
-z-=1;let x=p[0];
-for(let i=1;i<9;i++)x+=p[i]/(z+i);
-const t=z+7.5;
-return Math.sqrt(2*Math.PI)*Math.pow(t,z+0.5)*Math.exp(-t)*x;
+z-=1;let x=p[0];for(let i=1;i<9;i++)x+=p[i]/(z+i);
+const t=z+7.5;return Math.sqrt(2*Math.PI)*Math.pow(t,z+0.5)*Math.exp(-t)*x;
 }
 function digamma(z){
 let r=0;while(z<7){r-=1/z;z+=1;}
 z-=0.5;const iz2=1/(z*z);
 return r+Math.log(z)+iz2*(1/24-iz2*(7/960-iz2*(31/8064-iz2*(127/30720))));
 }
-function envAmp(x){const psi=digamma(1-x);return Math.sqrt(Math.PI*Math.PI+psi*psi)/gamma(1-x);}
-function yDef(x,kf,ka,kp){const psi=digamma(1-x);return ka*envAmp(x)*Math.cos(kf*Math.PI*x-kp*Math.atan2(Math.PI,psi));}
-const exactX=[-0.504083,-1.573498,-2.610721,-3.635293,-4.653238];
-const exactY=[-3.544644,2.302407,-0.888136,0.245128,-0.052780];
-const xW=[],yRef=[],yEnv=[];
-for(let x=-5.5;x<=-0.05;x+=0.005){xW.push(x);yRef.push(yDef(x,1,1,1));yEnv.push(envAmp(x));}
-const branches=[];
-for(let n=1;n<=5;n++){
-const xb=[],yb=[];
-for(let x=-n+0.015;x<=-n+1-0.015;x+=0.005){xb.push(x);yb.push(gamma(x));}
-branches.push({x:xb,y:yb,mode:'lines',name:'Γ(x)',showlegend:n===1,legendgroup:'g',line:{color:'dimgray',width:1.3,dash:'dash'},opacity:0.45});
+const envA=x=>{const psi=digamma(1-x);return Math.sqrt(Math.PI*Math.PI+psi*psi)/gamma(1-x);};
+const yDef=(x,kf,ka,kp)=>{const psi=digamma(1-x);return ka*envA(x)*Math.cos(kf*Math.PI*x-kp*Math.atan2(Math.PI,psi));};
+
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=cv.width,H=cv.height,M={l:55,r:25,t:25,b:45};
+const xMin=-5.5,xMax=0.2,yMin=-5,yMax=5;
+const toX=x=>M.l+(x-xMin)/(xMax-xMin)*(W-M.l-M.r);
+const toY=y=>H-M.b-(y-yMin)/(yMax-yMin)*(H-M.t-M.b);
+
+const exX=[-0.504083,-1.573498,-2.610721,-3.635293,-4.653238];
+const exY=[-3.544644,2.302407,-0.888136,0.245128,-0.052780];
+
+function drawLine(fn,x0,x1,step,color,lw,dash=[]){
+ctx.save();ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.setLineDash(dash);
+let started=false;
+for(let x=x0;x<=x1;x+=step){
+const y=fn(x);
+if(!isFinite(y)||y>yMax*1.5||y<yMin*1.5){started=false;continue;}
+const px=toX(x),py=toY(y);
+if(!started){ctx.moveTo(px,py);started=true;}else ctx.lineTo(px,py);
 }
-const vTrace={x:exactX,y:exactY,mode:'markers',name:'Точные вершины Γ(x)',marker:{color:'#d62728',size:8}};
-const rTrace={x:xW,y:yRef,mode:'lines',name:'Эталон y_exact(x)',line:{color:'lightgray',width:2}};
-function getTraces(kf,ka,kp){
-return [...branches,rTrace,
-{x:xW,y:yEnv.map(v=>ka*v),mode:'lines',name:'Огибающая ±k_amp·A(x)',legendgroup:'e',line:{color:'#2ca02c',width:1.5,dash:'dashdot'}},
-{x:xW,y:yEnv.map(v=>-ka*v),mode:'lines',showlegend:false,legendgroup:'e',line:{color:'#2ca02c',width:1.5,dash:'dashdot'}},
-{x:xW,y:xW.map(x=>yDef(x,kf,ka,kp)),mode:'lines',name:'Деформированная волна',line:{color:'#1f77b4',width:2.5}},vTrace];
+ctx.stroke();ctx.restore();
 }
-const layout={plot_bgcolor:'#fff',paper_bgcolor:'#fff',xaxis:{title:'x',range:[-5.5,0.2],zeroline:true,gridcolor:'#e9ecef'},yaxis:{title:'y',range:[-5,5],zeroline:true,gridcolor:'#e9ecef'},legend:{x:0.02,y:0.98,bgcolor:'rgba(255,255,255,0.9)',bordercolor:'lightgray',borderwidth:1},margin:{t:15,r:15,b:40,l:45}};
-Plotly.newPlot('plot',getTraces(1,1,1),layout,{responsive:true});
-const sF=document.getElementById('s-freq'),sA=document.getElementById('s-amp'),sP=document.getElementById('s-phase');
-function update(){
-const kf=+sF.value,ka=+sA.value,kp=+sP.value;
-document.getElementById('val-freq').textContent=kf.toFixed(3);
-document.getElementById('val-amp').textContent=ka.toFixed(2);
-document.getElementById('val-phase').textContent=kp.toFixed(2);
-Plotly.react('plot',getTraces(kf,ka,kp),layout);
-let maxE=0,v5E=0;
-for(let i=0;i<5;i++){
-const e=Math.abs((yDef(exactX[i],kf,ka,kp)-exactY[i])/exactY[i])*100;
-if(e>maxE)maxE=e;if(i===4)v5E=e;
+
+function render(){
+const kf=+sf.value,ka=+sa.value,kp=+sp.value;
+vf.textContent=kf.toFixed(3);va.textContent=ka.toFixed(2);vp.textContent=kp.toFixed(2);
+ctx.clearRect(0,0,W,H);
+ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+
+// Сетка и оси
+ctx.strokeStyle='#e5e7eb';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+for(let x=-5;x<=0;x++){ctx.beginPath();ctx.moveTo(toX(x),M.t);ctx.lineTo(toX(x),H-M.b);ctx.stroke();}
+for(let y=-4;y<=4;y+=2){ctx.beginPath();ctx.moveTo(M.l,toY(y));ctx.lineTo(W-M.r,toY(y));ctx.stroke();}
+ctx.setLineDash([]);ctx.strokeStyle='#000';ctx.lineWidth=1.2;
+ctx.beginPath();ctx.moveTo(M.l,toY(0));ctx.lineTo(W-M.r,toY(0));ctx.stroke();
+ctx.beginPath();ctx.moveTo(toX(0),M.t);ctx.lineTo(toX(0),H-M.b);ctx.stroke();
+
+// Подписи осей
+ctx.fillStyle='#222';ctx.font='12px sans-serif';ctx.textAlign='center';
+for(let x=-5;x<=0;x++)ctx.fillText(x,toX(x),H-M.b+18);
+ctx.fillText('x',(W+M.l-M.r)/2,H-8);
+ctx.textAlign='right';
+for(let y=-4;y<=4;y+=2)ctx.fillText(y,M.l-8,toY(y)+4);
+
+// Обрезка по области графика
+ctx.save();ctx.beginPath();ctx.rect(M.l,M.t,W-M.l-M.r,H-M.t-M.b);ctx.clip();
+
+// 1. Ветви Gamma(x)
+for(let n=1;n<=5;n++)drawLine(gamma,-n+0.01,-n+1-0.01,0.004,'rgba(105,105,105,0.45)',1.5,[6,4]);
+// 2. Эталон
+drawLine(x=>yDef(x,1,1,1),-5.5,-0.03,0.004,'#d3d3d3',2);
+// 3. Огибающая ±k_amp*A(x)
+drawLine(x=>ka*envA(x),-5.5,-0.03,0.004,'#2ca02c',1.6,[8,4,2,4]);
+drawLine(x=>-ka*envA(x),-5.5,-0.03,0.004,'#2ca02c',1.6,[8,4,2,4]);
+// 4. Деформированная волна
+drawLine(x=>yDef(x,kf,ka,kp),-5.5,-0.03,0.003,'#1f77b4',2.5);
+// 5. Точные вершины
+ctx.fillStyle='#d62728';
+for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(toX(exX[i]),toY(exY[i]),5,0,Math.PI*2);ctx.fill();}
+ctx.restore();
+
+// Рамка графика
+ctx.strokeStyle='#333';ctx.lineWidth=1;ctx.strokeRect(M.l,M.t,W-M.l-M.r,H-M.t-M.b);
+
+// Легенда (верхний левый угол)
+ctx.fillStyle='rgba(255,255,255,0.94)';ctx.strokeStyle='#ccc';
+ctx.fillRect(M.l+12,M.t+12,235,118);ctx.strokeRect(M.l+12,M.t+12,235,118);
+const leg=[
+{c:'rgba(105,105,105,0.6)',d:[6,4],t:'Γ(x)'},
+{c:'#d3d3d3',d:[],t:'Эталон y_exact(x)'},
+{c:'#2ca02c',d:[8,4,2,4],t:'Огибающая ±k_amp·A(x)'},
+{c:'#1f77b4',d:[],t:'Деформированная волна'},
+{c:'#d62728',dot:1,t:'Точные вершины Γ(x)'}
+];
+ctx.textAlign='left';ctx.font='12px sans-serif';
+leg.forEach((it,i)=>{
+const y=M.t+30+i*21;
+if(it.dot){ctx.fillStyle=it.c;ctx.beginPath();ctx.arc(M.l+32,y-4,4.5,0,Math.PI*2);ctx.fill();}
+else{ctx.strokeStyle=it.c;ctx.lineWidth=2;ctx.setLineDash(it.d);ctx.beginPath();ctx.moveTo(M.l+20,y-4);ctx.lineTo(M.l+45,y-4);ctx.stroke();ctx.setLineDash([]);}
+ctx.fillStyle='#222';ctx.fillText(it.t,M.l+54,y);
+});
+
+// Блок формул (нижний левый угол, как в Matplotlib)
+ctx.fillStyle='rgba(248,249,250,0.95)';ctx.strokeStyle='#ccc';
+ctx.fillRect(M.l+12,H-M.b-105,365,93);ctx.strokeRect(M.l+12,H-M.b-105,365,93);
+ctx.fillStyle='#111';ctx.font='bold 12px sans-serif';
+ctx.fillText('Уравнения кривых:',M.l+22,H-M.b-85);
+ctx.font='12px monospace';
+ctx.fillText('A(x) = √(π² + ψ²(1-x)) / Γ(1-x)',M.l+22,H-M.b-63);
+ctx.fillText(`y(x) = ${ka.toFixed(2)}·A(x)·cos(${kf.toFixed(3)}πx - ${kp.toFixed(2)}·arctg(π/ψ(1-x)))`,M.l+22,H-M.b-42);
+ctx.fillText('ψ(1-x) = Γ\'(1-x)/Γ(1-x) ≈ ln(1-x) - 1/(2(1-x))',M.l+22,H-M.b-21);
 }
-document.getElementById('max-err').textContent=maxE.toFixed(2)+'%';
-document.getElementById('v5-err').textContent=v5E.toFixed(2)+'%';
-const eq=document.getElementById('dynamic-eq');
-eq.innerHTML=`\\[ y(x) = ${ka.toFixed(2)}\\,A(x)\\cos\\!\\left(${kf.toFixed(3)}\\pi x - ${kp.toFixed(2)}\\operatorname{arctg}\\frac{\\pi}{\\psi(1-x)}\\right) \\]`;
-if(window.MathJax)MathJax.typesetPromise([eq]);
-}
-[sF,sA,sP].forEach(el=>el.addEventListener('input',update));
-document.getElementById('btn-reset').addEventListener('click',()=>{sF.value=1;sA.value=1;sP.value=1;update();});
+const sf=document.getElementById('sf'),sa=document.getElementById('sa'),sp=document.getElementById('sp');
+[sf,sa,sp].forEach(e=>e.addEventListener('input',render));
+document.getElementById('rst').addEventListener('click',()=>{sf.value=1;sa.value=1;sp.value=1;render();});
+render();
 </script>
 </body>
 </html>
