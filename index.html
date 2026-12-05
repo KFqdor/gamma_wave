@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <title>Python Matplotlib в браузере — Вершины Γ(x)</title>
-<link rel="stylesheet" href="https://pyscript.net">
-<script type="module" src="https://pyscript.net"></script>
+<link rel="stylesheet" href="https://jsdelivr.net">
+<script type="module" src="https://jsdelivr.net"></script>
 <style>
 body{font-family:sans-serif;background:#fff;color:#222;max-width:960px;margin:15px auto;padding:0 15px}
 .panel{background:#f8f9fa;border:1px solid #d0d7de;border-radius:8px;padding:12px 16px;margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:center}
@@ -26,11 +26,7 @@ button{background:#0d6efd;color:#fff;border:0;padding:8px 14px;border-radius:6px
 <div id="status">Загрузка Python (NumPy, SciPy, Matplotlib)... Подождите 10–15 секунд.</div>
 <div id="plot-area"></div>
 
-<py-config>
-packages = ["numpy", "scipy", "matplotlib"]
-</py-config>
-
-<script type="py">
+<script type="py" config='{"packages":["numpy","scipy","matplotlib"]}'>
 import traceback
 from pyscript import document, display
 from pyodide.ffi import create_proxy
