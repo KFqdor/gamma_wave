@@ -11,7 +11,7 @@ body{font-family:sans-serif;background:#fff;color:#222;max-width:960px;margin:15
 label{font-size:13px;font-weight:600;display:block;margin-bottom:4px}
 input[type=range]{width:100%;cursor:pointer}
 button{background:#0d6efd;color:#fff;border:0;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;height:36px;align-self:end}
-#status{text-align:center;color:#666;font-size:14px;padding:20px}
+#status{text-align:center;color:#555;font-size:14px;padding:16px;background:#f8f9fa;border-radius:6px;margin-bottom:10px}
 #plot-area{text-align:center}
 #plot-area img{max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:6px}
 </style>
@@ -23,102 +23,122 @@ button{background:#0d6efd;color:#fff;border:0;padding:8px 14px;border-radius:6px
 <div><label>Фаза (k_phase): <span id="vp">1.00</span></label><input type="range" id="sp" min="0.00" max="2.00" step="0.02" value="1"></div>
 <button id="rst">Сбросить к 1.0</button>
 </div>
-<div id="status">Загрузка Python (NumPy, SciPy, Matplotlib) в браузер... Подождите 5–10 секунд.</div>
+<div id="status">Загрузка Python (NumPy, SciPy, Matplotlib)... Подождите 10–15 секунд.</div>
 <div id="plot-area"></div>
 
-<script type="py" config='{"packages":["numpy","scipy","matplotlib"]}'>
-import numpy as np
-import matplotlib.pyplot as plt
-from scipy.special import gamma, digamma
-from scipy.optimize import brentq
+<py-config>
+packages = ["numpy", "scipy", "matplotlib"]
+</py-config>
+
+<script type="py">
+import traceback
 from pyscript import document, display
 from pyodide.ffi import create_proxy
 
-plt.style.use('default')
+status_el = document.getElementById('status')
 
-def envelope_amplitude(x):
-    psi_val = digamma(1 - x)
-    return np.sqrt(np.pi**2 + psi_val**2) / gamma(1 - x)
+try:
+    status_el.innerText = "Инициализация библиотек и расчёт кривых..."
+    import numpy as np
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from scipy.special import gamma, digamma
+    from scipy.optimize import brentq
 
-def y_deformed(x, k_freq=1.0, k_amp=1.0, k_phase=1.0):
-    psi_val = digamma(1 - x)
-    amplitude = k_amp * envelope_amplitude(x)
-    phase = (k_freq * np.pi * x) - (k_phase * np.arctan2(np.pi, psi_val))
-    return amplitude * np.cos(phase)
+    plt.style.use('default')
 
-x_wave = np.linspace(-5.5, -0.05, 800)
-y_ref = y_deformed(x_wave, 1.0, 1.0, 1.0)
-y_env = envelope_amplitude(x_wave)
+    def envelope_amplitude(x):
+        psi_val = digamma(1 - x)
+        return np.sqrt(np.pi**2 + psi_val**2) / gamma(1 - x)
 
-x_vertices, y_vertices = [], []
-for n in range(1, 6):
-    root = brentq(digamma, -n + 1e-6, -n + 1 - 1e-6)
-    x_vertices.append(root)
-    y_vertices.append(gamma(root))
+    def y_deformed(x, k_freq=1.0, k_amp=1.0, k_phase=1.0):
+        psi_val = digamma(1 - x)
+        amplitude = k_amp * envelope_amplitude(x)
+        phase = (k_freq * np.pi * x) - (k_phase * np.arctan2(np.pi, psi_val))
+        return amplitude * np.cos(phase)
 
-branches = [(np.linspace(-n + 0.02, -n + 1 - 0.02, 400), gamma(np.linspace(-n + 0.02, -n + 1 - 0.02, 400))) for n in range(1, 6)]
+    x_wave = np.linspace(-5.5, -0.05, 800)
+    y_ref = y_deformed(x_wave, 1.0, 1.0, 1.0)
+    y_env = envelope_amplitude(x_wave)
 
-def render(*args):
-    kf = float(document.getElementById('sf').value)
-    ka = float(document.getElementById('sa').value)
-    kp = float(document.getElementById('sp').value)
-    
-    document.getElementById('vf').innerText = f"{kf:.3f}"
-    document.getElementById('va').innerText = f"{ka:.2f}"
-    document.getElementById('vp').innerText = f"{kp:.2f}"
+    x_vertices, y_vertices = [], []
+    for n in range(1, 6):
+        root = brentq(digamma, -n + 1e-6, -n + 1 - 1e-6)
+        x_vertices.append(root)
+        y_vertices.append(gamma(root))
 
-    fig, ax = plt.subplots(figsize=(9.5, 5.5), facecolor='white')
-    ax.set_facecolor('white')
+    branches = []
+    for n in range(1, 6):
+        xb = np.linspace(-n + 0.02, -n + 1 - 0.02, 400)
+        branches.append((xb, gamma(xb)))
 
-    for idx, (xb, yb) in enumerate(branches):
-        ax.plot(xb, yb, color='dimgray', alpha=0.35, linestyle='--', label=r'$\Gamma(x)$' if idx == 0 else '')
+    def render(*args):
+        kf = float(document.getElementById('sf').value)
+        ka = float(document.getElementById('sa').value)
+        kp = float(document.getElementById('sp').value)
 
-    ax.plot(x_wave, y_ref, color='lightgray', linewidth=2.0, label=r'Эталон $y_{\mathrm{exact}}(x)$')
-    ax.plot(x_wave, ka * y_env, color='#2ca02c', linestyle='-.', linewidth=1.5, label=r'Огибающая $\pm k_{\mathrm{amp}} A(x)$')
-    ax.plot(x_wave, -ka * y_env, color='#2ca02c', linestyle='-.', linewidth=1.5)
-    ax.plot(x_wave, y_deformed(x_wave, kf, ka, kp), color='#1f77b4', linewidth=2.3, label='Деформированная волна')
-    ax.scatter(x_vertices, y_vertices, color='#d62728', zorder=5, s=55, label=r'Точные вершины $\Gamma(x)$')
+        document.getElementById('vf').innerText = f"{kf:.3f}"
+        document.getElementById('va').innerText = f"{ka:.2f}"
+        document.getElementById('vp').innerText = f"{kp:.2f}"
 
-    formulas_text = (
-        r'$\mathbf{Уравнения\ кривых:}$' + '\n\n'
-        r'$A(x) = \frac{\sqrt{\pi^2 + \psi^2(1-x)}}{\Gamma(1-x)}$' + '\n\n'
-        rf'$y(x) = {ka:.2f}\,A(x)\cos\!\left({kf:.3f}\pi x - {kp:.2f}\operatorname{{arctg}}\frac{{\pi}}{{\psi(1-x)}}\right)$' + '\n\n'
-        r'$\psi(1-x) = \frac{\Gamma\'(1-x)}{\Gamma(1-x)}$'
-    )
-    ax.text(0.025, 0.04, formulas_text, transform=ax.transAxes, fontsize=10, va='bottom', ha='left',
-            bbox=dict(boxstyle='round,pad=0.5', facecolor='#f8f9fa', edgecolor='lightgray', alpha=0.95))
+        fig, ax = plt.subplots(figsize=(9.5, 5.5), facecolor='white')
+        ax.set_facecolor('white')
 
-    ax.axhline(0, color='black', linewidth=1.0)
-    ax.axvline(0, color='black', linewidth=1.0)
-    for n in range(-5, 0):
-        ax.axvline(n, color='lightgray', linestyle=':', linewidth=0.8)
+        for idx, (xb, yb) in enumerate(branches):
+            ax.plot(xb, yb, color='dimgray', alpha=0.35, linestyle='--', label=r'$\Gamma(x)$' if idx == 0 else '')
 
-    ax.set_ylim(-5, 5)
-    ax.set_xlim(-5.5, 0.2)
-    ax.set_xlabel('x', fontsize=11)
-    ax.set_ylabel('y', fontsize=11)
-    ax.grid(True, linestyle='--', alpha=0.4)
-    ax.legend(loc='upper left', fontsize=9.5, frameon=True, facecolor='white', edgecolor='lightgray')
+        ax.plot(x_wave, y_ref, color='lightgray', linewidth=2.0, label=r'Эталон $y_{\mathrm{exact}}(x)$')
+        ax.plot(x_wave, ka * y_env, color='#2ca02c', linestyle='-.', linewidth=1.5, label=r'Огибающая $\pm k_{\mathrm{amp}} A(x)$')
+        ax.plot(x_wave, -ka * y_env, color='#2ca02c', linestyle='-.', linewidth=1.5)
+        ax.plot(x_wave, y_deformed(x_wave, kf, ka, kp), color='#1f77b4', linewidth=2.3, label='Деформированная волна')
+        ax.scatter(x_vertices, y_vertices, color='#d62728', zorder=5, s=55, label=r'Точные вершины $\Gamma(x)$')
 
-    plt.tight_layout()
-    plot_area = document.getElementById('plot-area')
-    plot_area.innerHTML = ''
-    display(fig, target='plot-area')
-    plt.close(fig)
-    document.getElementById('status').style.display = 'none'
+        formulas_text = (
+            r'$\mathbf{Уравнения\ кривых:}$' + '\n\n'
+            r'$A(x) = \frac{\sqrt{\pi^2 + \psi^2(1-x)}}{\Gamma(1-x)}$' + '\n\n'
+            rf'$y(x) = {ka:.2f}\,A(x)\cos\!\left({kf:.3f}\pi x - {kp:.2f}\operatorname{{arctg}}\frac{{\pi}}{{\psi(1-x)}}\right)$' + '\n\n'
+            r'$\psi(1-x) = \frac{\Gamma\'(1-x)}{\Gamma(1-x)}$'
+        )
+        ax.text(0.025, 0.04, formulas_text, transform=ax.transAxes, fontsize=10, va='bottom', ha='left',
+                bbox=dict(boxstyle='round,pad=0.5', facecolor='#f8f9fa', edgecolor='lightgray', alpha=0.95))
 
-proxy_render = create_proxy(render)
-for sid in ['sf', 'sa', 'sp']:
-    document.getElementById(sid).addEventListener('change', proxy_render)
+        ax.axhline(0, color='black', linewidth=1.0)
+        ax.axvline(0, color='black', linewidth=1.0)
+        for n in range(-5, 0):
+            ax.axvline(n, color='lightgray', linestyle=':', linewidth=0.8)
 
-def reset(*args):
-    document.getElementById('sf').value = '1'
-    document.getElementById('sa').value = '1'
-    document.getElementById('sp').value = '1'
+        ax.set_ylim(-5, 5)
+        ax.set_xlim(-5.5, 0.2)
+        ax.set_xlabel('x', fontsize=11)
+        ax.set_ylabel('y', fontsize=11)
+        ax.grid(True, linestyle='--', alpha=0.4)
+        ax.legend(loc='upper left', fontsize=9.5, frameon=True, facecolor='white', edgecolor='lightgray')
+
+        plt.tight_layout()
+        plot_area = document.getElementById('plot-area')
+        plot_area.innerHTML = ''
+        display(fig, target='plot-area')
+        plt.close(fig)
+        status_el.style.display = 'none'
+
+    proxy_render = create_proxy(render)
+    for sid in ['sf', 'sa', 'sp']:
+        document.getElementById(sid).addEventListener('change', proxy_render)
+
+    def reset(*args):
+        document.getElementById('sf').value = '1'
+        document.getElementById('sa').value = '1'
+        document.getElementById('sp').value = '1'
+        render()
+
+    document.getElementById('rst').addEventListener('click', create_proxy(reset))
     render()
 
-document.getElementById('rst').addEventListener('click', create_proxy(reset))
-render()
+except Exception as e:
+    status_el.style.color = '#b00020'
+    status_el.style.textAlign = 'left'
+    status_el.innerHTML = f"<pre>Ошибка Python:\n{traceback.format_exc()}</pre>"
 </script>
 </body>
 </html>
