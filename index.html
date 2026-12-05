@@ -2,15 +2,18 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>График вершин Γ(x)</title>
+<title>Python Matplotlib в браузере — Вершины Γ(x)</title>
+<link rel="stylesheet" href="https://pyscript.net">
+<script type="module" src="https://pyscript.net"></script>
 <style>
 body{font-family:sans-serif;background:#fff;color:#222;max-width:960px;margin:15px auto;padding:0 15px}
 .panel{background:#f8f9fa;border:1px solid #d0d7de;border-radius:8px;padding:12px 16px;margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:center}
 label{font-size:13px;font-weight:600;display:block;margin-bottom:4px}
 input[type=range]{width:100%;cursor:pointer}
 button{background:#0d6efd;color:#fff;border:0;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;height:36px;align-self:end}
-button:hover{background:#0b5ed7}
-canvas{width:100%;height:auto;border:1px solid #d0d7de;border-radius:6px;display:block;background:#fff}
+#status{text-align:center;color:#666;font-size:14px;padding:20px}
+#plot-area{text-align:center}
+#plot-area img{max-width:100%;height:auto;border:1px solid #d0d7de;border-radius:6px}
 </style>
 </head>
 <body>
@@ -20,116 +23,102 @@ canvas{width:100%;height:auto;border:1px solid #d0d7de;border-radius:6px;display
 <div><label>Фаза (k_phase): <span id="vp">1.00</span></label><input type="range" id="sp" min="0.00" max="2.00" step="0.02" value="1"></div>
 <button id="rst">Сбросить к 1.0</button>
 </div>
-<canvas id="cv" width="960" height="560"></canvas>
-<script>
-function gamma(z){
-if(z<0)return Math.PI/(Math.sin(Math.PI*z)*gamma(1-z));
-const p=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
-z-=1;let x=p[0];for(let i=1;i<9;i++)x+=p[i]/(z+i);
-const t=z+7.5;return Math.sqrt(2*Math.PI)*Math.pow(t,z+0.5)*Math.exp(-t)*x;
-}
-function digamma(z){
-let r=0;while(z<7){r-=1/z;z+=1;}
-z-=0.5;const iz2=1/(z*z);
-return r+Math.log(z)+iz2*(1/24-iz2*(7/960-iz2*(31/8064-iz2*(127/30720))));
-}
-const envA=x=>{const psi=digamma(1-x);return Math.sqrt(Math.PI*Math.PI+psi*psi)/gamma(1-x);};
-const yDef=(x,kf,ka,kp)=>{const psi=digamma(1-x);return ka*envA(x)*Math.cos(kf*Math.PI*x-kp*Math.atan2(Math.PI,psi));};
+<div id="status">Загрузка Python (NumPy, SciPy, Matplotlib) в браузер... Подождите 5–10 секунд.</div>
+<div id="plot-area"></div>
 
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-const W=cv.width,H=cv.height,M={l:55,r:25,t:25,b:45};
-const xMin=-5.5,xMax=0.2,yMin=-5,yMax=5;
-const toX=x=>M.l+(x-xMin)/(xMax-xMin)*(W-M.l-M.r);
-const toY=y=>H-M.b-(y-yMin)/(yMax-yMin)*(H-M.t-M.b);
+<script type="py" config='{"packages":["numpy","scipy","matplotlib"]}'>
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.special import gamma, digamma
+from scipy.optimize import brentq
+from pyscript import document, display
+from pyodide.ffi import create_proxy
 
-const exX=[-0.504083,-1.573498,-2.610721,-3.635293,-4.653238];
-const exY=[-3.544644,2.302407,-0.888136,0.245128,-0.052780];
+plt.style.use('default')
 
-function drawLine(fn,x0,x1,step,color,lw,dash=[]){
-ctx.save();ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.setLineDash(dash);
-let started=false;
-for(let x=x0;x<=x1;x+=step){
-const y=fn(x);
-if(!isFinite(y)||y>yMax*1.5||y<yMin*1.5){started=false;continue;}
-const px=toX(x),py=toY(y);
-if(!started){ctx.moveTo(px,py);started=true;}else ctx.lineTo(px,py);
-}
-ctx.stroke();ctx.restore();
-}
+def envelope_amplitude(x):
+    psi_val = digamma(1 - x)
+    return np.sqrt(np.pi**2 + psi_val**2) / gamma(1 - x)
 
-function render(){
-const kf=+sf.value,ka=+sa.value,kp=+sp.value;
-vf.textContent=kf.toFixed(3);va.textContent=ka.toFixed(2);vp.textContent=kp.toFixed(2);
-ctx.clearRect(0,0,W,H);
-ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+def y_deformed(x, k_freq=1.0, k_amp=1.0, k_phase=1.0):
+    psi_val = digamma(1 - x)
+    amplitude = k_amp * envelope_amplitude(x)
+    phase = (k_freq * np.pi * x) - (k_phase * np.arctan2(np.pi, psi_val))
+    return amplitude * np.cos(phase)
 
-// Сетка и оси
-ctx.strokeStyle='#e5e7eb';ctx.lineWidth=1;ctx.setLineDash([4,4]);
-for(let x=-5;x<=0;x++){ctx.beginPath();ctx.moveTo(toX(x),M.t);ctx.lineTo(toX(x),H-M.b);ctx.stroke();}
-for(let y=-4;y<=4;y+=2){ctx.beginPath();ctx.moveTo(M.l,toY(y));ctx.lineTo(W-M.r,toY(y));ctx.stroke();}
-ctx.setLineDash([]);ctx.strokeStyle='#000';ctx.lineWidth=1.2;
-ctx.beginPath();ctx.moveTo(M.l,toY(0));ctx.lineTo(W-M.r,toY(0));ctx.stroke();
-ctx.beginPath();ctx.moveTo(toX(0),M.t);ctx.lineTo(toX(0),H-M.b);ctx.stroke();
+x_wave = np.linspace(-5.5, -0.05, 800)
+y_ref = y_deformed(x_wave, 1.0, 1.0, 1.0)
+y_env = envelope_amplitude(x_wave)
 
-// Подписи осей
-ctx.fillStyle='#222';ctx.font='12px sans-serif';ctx.textAlign='center';
-for(let x=-5;x<=0;x++)ctx.fillText(x,toX(x),H-M.b+18);
-ctx.fillText('x',(W+M.l-M.r)/2,H-8);
-ctx.textAlign='right';
-for(let y=-4;y<=4;y+=2)ctx.fillText(y,M.l-8,toY(y)+4);
+x_vertices, y_vertices = [], []
+for n in range(1, 6):
+    root = brentq(digamma, -n + 1e-6, -n + 1 - 1e-6)
+    x_vertices.append(root)
+    y_vertices.append(gamma(root))
 
-// Обрезка по области графика
-ctx.save();ctx.beginPath();ctx.rect(M.l,M.t,W-M.l-M.r,H-M.t-M.b);ctx.clip();
+branches = [(np.linspace(-n + 0.02, -n + 1 - 0.02, 400), gamma(np.linspace(-n + 0.02, -n + 1 - 0.02, 400))) for n in range(1, 6)]
 
-// 1. Ветви Gamma(x)
-for(let n=1;n<=5;n++)drawLine(gamma,-n+0.01,-n+1-0.01,0.004,'rgba(105,105,105,0.45)',1.5,[6,4]);
-// 2. Эталон
-drawLine(x=>yDef(x,1,1,1),-5.5,-0.03,0.004,'#d3d3d3',2);
-// 3. Огибающая ±k_amp*A(x)
-drawLine(x=>ka*envA(x),-5.5,-0.03,0.004,'#2ca02c',1.6,[8,4,2,4]);
-drawLine(x=>-ka*envA(x),-5.5,-0.03,0.004,'#2ca02c',1.6,[8,4,2,4]);
-// 4. Деформированная волна
-drawLine(x=>yDef(x,kf,ka,kp),-5.5,-0.03,0.003,'#1f77b4',2.5);
-// 5. Точные вершины
-ctx.fillStyle='#d62728';
-for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(toX(exX[i]),toY(exY[i]),5,0,Math.PI*2);ctx.fill();}
-ctx.restore();
+def render(*args):
+    kf = float(document.getElementById('sf').value)
+    ka = float(document.getElementById('sa').value)
+    kp = float(document.getElementById('sp').value)
+    
+    document.getElementById('vf').innerText = f"{kf:.3f}"
+    document.getElementById('va').innerText = f"{ka:.2f}"
+    document.getElementById('vp').innerText = f"{kp:.2f}"
 
-// Рамка графика
-ctx.strokeStyle='#333';ctx.lineWidth=1;ctx.strokeRect(M.l,M.t,W-M.l-M.r,H-M.t-M.b);
+    fig, ax = plt.subplots(figsize=(9.5, 5.5), facecolor='white')
+    ax.set_facecolor('white')
 
-// Легенда (верхний левый угол)
-ctx.fillStyle='rgba(255,255,255,0.94)';ctx.strokeStyle='#ccc';
-ctx.fillRect(M.l+12,M.t+12,235,118);ctx.strokeRect(M.l+12,M.t+12,235,118);
-const leg=[
-{c:'rgba(105,105,105,0.6)',d:[6,4],t:'Γ(x)'},
-{c:'#d3d3d3',d:[],t:'Эталон y_exact(x)'},
-{c:'#2ca02c',d:[8,4,2,4],t:'Огибающая ±k_amp·A(x)'},
-{c:'#1f77b4',d:[],t:'Деформированная волна'},
-{c:'#d62728',dot:1,t:'Точные вершины Γ(x)'}
-];
-ctx.textAlign='left';ctx.font='12px sans-serif';
-leg.forEach((it,i)=>{
-const y=M.t+30+i*21;
-if(it.dot){ctx.fillStyle=it.c;ctx.beginPath();ctx.arc(M.l+32,y-4,4.5,0,Math.PI*2);ctx.fill();}
-else{ctx.strokeStyle=it.c;ctx.lineWidth=2;ctx.setLineDash(it.d);ctx.beginPath();ctx.moveTo(M.l+20,y-4);ctx.lineTo(M.l+45,y-4);ctx.stroke();ctx.setLineDash([]);}
-ctx.fillStyle='#222';ctx.fillText(it.t,M.l+54,y);
-});
+    for idx, (xb, yb) in enumerate(branches):
+        ax.plot(xb, yb, color='dimgray', alpha=0.35, linestyle='--', label=r'$\Gamma(x)$' if idx == 0 else '')
 
-// Блок формул (нижний левый угол, как в Matplotlib)
-ctx.fillStyle='rgba(248,249,250,0.95)';ctx.strokeStyle='#ccc';
-ctx.fillRect(M.l+12,H-M.b-105,365,93);ctx.strokeRect(M.l+12,H-M.b-105,365,93);
-ctx.fillStyle='#111';ctx.font='bold 12px sans-serif';
-ctx.fillText('Уравнения кривых:',M.l+22,H-M.b-85);
-ctx.font='12px monospace';
-ctx.fillText('A(x) = √(π² + ψ²(1-x)) / Γ(1-x)',M.l+22,H-M.b-63);
-ctx.fillText(`y(x) = ${ka.toFixed(2)}·A(x)·cos(${kf.toFixed(3)}πx - ${kp.toFixed(2)}·arctg(π/ψ(1-x)))`,M.l+22,H-M.b-42);
-ctx.fillText('ψ(1-x) = Γ\'(1-x)/Γ(1-x) ≈ ln(1-x) - 1/(2(1-x))',M.l+22,H-M.b-21);
-}
-const sf=document.getElementById('sf'),sa=document.getElementById('sa'),sp=document.getElementById('sp');
-[sf,sa,sp].forEach(e=>e.addEventListener('input',render));
-document.getElementById('rst').addEventListener('click',()=>{sf.value=1;sa.value=1;sp.value=1;render();});
-render();
+    ax.plot(x_wave, y_ref, color='lightgray', linewidth=2.0, label=r'Эталон $y_{\mathrm{exact}}(x)$')
+    ax.plot(x_wave, ka * y_env, color='#2ca02c', linestyle='-.', linewidth=1.5, label=r'Огибающая $\pm k_{\mathrm{amp}} A(x)$')
+    ax.plot(x_wave, -ka * y_env, color='#2ca02c', linestyle='-.', linewidth=1.5)
+    ax.plot(x_wave, y_deformed(x_wave, kf, ka, kp), color='#1f77b4', linewidth=2.3, label='Деформированная волна')
+    ax.scatter(x_vertices, y_vertices, color='#d62728', zorder=5, s=55, label=r'Точные вершины $\Gamma(x)$')
+
+    formulas_text = (
+        r'$\mathbf{Уравнения\ кривых:}$' + '\n\n'
+        r'$A(x) = \frac{\sqrt{\pi^2 + \psi^2(1-x)}}{\Gamma(1-x)}$' + '\n\n'
+        rf'$y(x) = {ka:.2f}\,A(x)\cos\!\left({kf:.3f}\pi x - {kp:.2f}\operatorname{{arctg}}\frac{{\pi}}{{\psi(1-x)}}\right)$' + '\n\n'
+        r'$\psi(1-x) = \frac{\Gamma\'(1-x)}{\Gamma(1-x)}$'
+    )
+    ax.text(0.025, 0.04, formulas_text, transform=ax.transAxes, fontsize=10, va='bottom', ha='left',
+            bbox=dict(boxstyle='round,pad=0.5', facecolor='#f8f9fa', edgecolor='lightgray', alpha=0.95))
+
+    ax.axhline(0, color='black', linewidth=1.0)
+    ax.axvline(0, color='black', linewidth=1.0)
+    for n in range(-5, 0):
+        ax.axvline(n, color='lightgray', linestyle=':', linewidth=0.8)
+
+    ax.set_ylim(-5, 5)
+    ax.set_xlim(-5.5, 0.2)
+    ax.set_xlabel('x', fontsize=11)
+    ax.set_ylabel('y', fontsize=11)
+    ax.grid(True, linestyle='--', alpha=0.4)
+    ax.legend(loc='upper left', fontsize=9.5, frameon=True, facecolor='white', edgecolor='lightgray')
+
+    plt.tight_layout()
+    plot_area = document.getElementById('plot-area')
+    plot_area.innerHTML = ''
+    display(fig, target='plot-area')
+    plt.close(fig)
+    document.getElementById('status').style.display = 'none'
+
+proxy_render = create_proxy(render)
+for sid in ['sf', 'sa', 'sp']:
+    document.getElementById(sid).addEventListener('change', proxy_render)
+
+def reset(*args):
+    document.getElementById('sf').value = '1'
+    document.getElementById('sa').value = '1'
+    document.getElementById('sp').value = '1'
+    render()
+
+document.getElementById('rst').addEventListener('click', create_proxy(reset))
+render()
 </script>
 </body>
 </html>
